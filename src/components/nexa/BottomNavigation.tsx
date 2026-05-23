@@ -7,14 +7,21 @@ import { useNexaStore } from "@/hooks/useNexaStore";
 export function BottomNavigation() {
   const { activeSection, setActiveSection, data } = useNexaStore();
   
-  const unreadCount = data.notifications.filter(n => n.unread).length;
+  const unreadCount = data.notifications.filter((n) => n.unread).length;
 
-  const navItems = [
+  type NavItem = {
+    id: "feed" | "explore" | "notifications" | "profile";
+    icon: typeof Home;
+    label: string;
+    badge?: number;
+  };
+
+  const navItems: NavItem[] = [
     { id: "feed", icon: Home, label: "Feed" },
     { id: "explore", icon: Compass, label: "Explore" },
     { id: "notifications", icon: Bell, label: "Alerts", badge: unreadCount },
     { id: "profile", icon: User, label: "Identity" },
-  ] as const;
+  ];
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 bg-black border-t border-white/20 pb-safe md:hidden transition-transform duration-300">
