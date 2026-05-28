@@ -55,7 +55,23 @@ export async function supabaseSignIn(
     .eq("id", data.user.id)
     .single();
 
-  if (!profile) return { error: "Profile not found" };
+  if (!profile) {
+    // Auto-heal: If profile doesn't exist, create it now
+    const ghostId = "GHOST-" + Math.random().toString(36).substr(2, 9).toUpperCase();
+    const alias = email.split("@")[0];
+    await supabase.from("profiles").upsert({
+      id: data.user.id,
+      alias,
+      ghost_id: ghostId,
+      bio: "",
+    });
+    return {
+      alias,
+      ghostId,
+      userId: data.user.id,
+      email: data.user.email ?? email,
+    };
+  }
 
   return {
     alias: profile.alias,
@@ -217,48 +233,54 @@ export async function supabaseCreatePost(input: {
     .select()
     .single();
 
-  if (error || !data) return null;
+  if (error) {
+    console.error("Supabase Create Post Error:", error);
+    return null;
+  }
+  if (!data) return null;
   return mapDbPost(data as DbPost);
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function supabaseLikePost(postId: string, _userId: string) {
+export async function supabaseLikePost(postId: string, userId: string) {
   const supabase = getClientOrNull();
   if (!supabase) return;
 
-  const { data: post } = await supabase.from("posts").select("likes").eq("id", postId).single();
-  if (!post) return;
+  // Insert into likes table to track who liked it
+  await supabase.from("likes").insert({ post_id: postId, user_id: userId });
 
-  await supabase
-    .from("posts")
-    .update({ likes: (post.likes ?? 0) + 1 })
-    .eq("id", postId);
+  // Increment the counter on the post
+  const { data: post } = await supabase.from("posts").select("likes").eq("id", postId).single();
+  if (post) {
+    await supabase.from("posts").update({ likes: (post.likes ?? 0) + 1 }).eq("id", postId);
+  }
 }
 
-export async function supabaseUnlikePost(postId: string) {
+export async function supabaseUnlikePost(postId: string, userId?: string) {
   const supabase = getClientOrNull();
-  if (!supabase) return;
-  const { data: post } = await supabase.from("posts").select("likes").eq("id", postId).single();
-  if (!post) return;
-  await supabase
-    .from("posts")
-    .update({ likes: Math.max(0, (post.likes ?? 0) - 1) })
-    .eq("id", postId);
-}
-
-export async function supabaseCommentOnPost(postId: string, comment: { ghostId: string; text: string }) {
-  const supabase = getClientOrNull();
-  if (!supabase) return;
-
-  const { data: post } = await supabase.from("posts").select("comments").eq("id", postId).single();
-  if (!post) return;
-
-  const currentComments = Array.isArray(post.comments) ? post.comments : [];
+  if (!supabase || !userId) return;
   
-  await supabase
-    .from("posts")
-    .update({ comments: [comment, ...currentComments] })
-    .eq("id", postId);
+  // Remove from likes table
+  await supabase.from("likes").delete().eq("post_id", postId).eq("user_id", userId);
+
+  // Decrement the counter on the post
+  const { data: post } = await supabase.from("posts").select("likes").eq("id", postId).single();
+  if (post) {
+    await supabase.from("posts").update({ likes: Math.max(0, (post.likes ?? 0) - 1) }).eq("id", postId);
+  }
+}
+
+export async function supabaseCommentOnPost(postId: string, comment: { ghostId: string; text: string; threadAlias?: string; replyToId?: string }) {
+  const supabase = getClientOrNull();
+  if (!supabase) return;
+
+  // Insert into comments table
+  await supabase.from("comments").insert({
+    post_id: postId,
+    ghost_id: comment.ghostId,
+    text: comment.text,
+    thread_alias: comment.threadAlias || null,
+    reply_to_id: comment.replyToId || null,
+  });
 }
 
 export async function supabaseFetchFollowing(userId: string): Promise<string[]> {

@@ -41,25 +41,62 @@
 		<p class="text-white text-lg">{content}</p>
 	</div>
 
-	<!-- Interaction Bar -->
-	<div class="flex items-center gap-2 p-3 pt-0 mt-2 flex-wrap">
-		<button class="flex items-center gap-2 px-3 py-1.5 rounded-md text-[#39FF14] bg-[#39FF14]/10 hover:bg-[#39FF14]/20 transition-colors border border-[#39FF14]/30">
-			<CheckCircle2 size={18} />
-			<span class="font-medium text-sm">Agree [{likes}]</span>
-		</button>
+	<!-- Instagram-style Interaction Bar with Nexa Theme -->
+	<div class="flex items-center justify-between p-3 pt-0 mt-2 border-t border-white/5">
+		<div class="flex items-center gap-4">
+			<!-- Like / Heart -->
+			<button class="flex flex-col items-center justify-center gap-1 text-[#A0A0A0] hover:text-[#ff3b5c] transition-colors group">
+				<div class="p-1.5 rounded-full group-active:bg-[#ff3b5c]/10 group-active:scale-90 transition-all">
+					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+						<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+					</svg>
+				</div>
+				<span class="font-bold text-[11px] leading-none text-[#A0A0A0] group-hover:text-[#ff3b5c]">{likes}</span>
+			</button>
+			
+			<!-- Comment -->
+			<button class="flex flex-col items-center justify-center gap-1 text-[#A0A0A0] hover:text-white transition-colors group">
+				<div class="p-1.5 rounded-full group-active:bg-white/10 group-active:scale-90 transition-all">
+					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+						<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+					</svg>
+				</div>
+				<span class="font-bold text-[11px] leading-none text-[#A0A0A0] group-hover:text-white">{comments}</span>
+			</button>
+			
+			<!-- Repost -->
+			<button class="flex flex-col items-center justify-center gap-1 text-[#A0A0A0] hover:text-[#22d3ee] transition-colors group">
+				<div class="p-1.5 rounded-full group-active:bg-[#22d3ee]/10 group-active:scale-90 transition-all">
+					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+						<polyline points="17 1 21 5 17 9" />
+						<path d="M3 11V9a4 4 0 0 1 4-4h14" />
+						<polyline points="7 23 3 19 7 15" />
+						<path d="M21 13v2a4 4 0 0 1-4 4H3" />
+					</svg>
+				</div>
+				<span class="font-bold text-[11px] leading-none text-[#A0A0A0] group-hover:text-[#22d3ee]">12</span>
+			</button>
+
+			<!-- Share -->
+			<button class="flex flex-col items-center justify-center gap-1 text-[#A0A0A0] hover:text-white transition-colors group">
+				<div class="p-1.5 rounded-full group-active:bg-white/10 group-active:scale-90 transition-all">
+					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+						<line x1="22" y1="2" x2="11" y2="13" />
+						<polygon points="22 2 15 22 11 13 2 9 22 2" />
+					</svg>
+				</div>
+			</button>
+		</div>
 		
-		<button class="flex items-center gap-2 px-3 py-1.5 rounded-md text-[#A0A0A0] hover:text-white hover:bg-white/10 transition-colors border border-transparent">
-			<MessageSquare size={18} />
-			<span class="font-medium text-sm">Whisper [{comments}]</span>
-		</button>
-		
-		<button class="flex items-center gap-2 px-4 py-1.5 rounded-md text-black bg-[#39FF14] hover:bg-[#2CE00F] hover:shadow-[0_0_10px_rgba(57,255,20,0.4)] transition-all font-bold text-sm ml-auto">
-			Follow
-		</button>
-		
-		<button class="flex items-center gap-2 px-3 py-1.5 rounded-md text-[#A0A0A0] hover:text-white hover:bg-white/10 transition-colors">
-			<Forward size={18} />
-			<span class="font-medium text-sm">Share</span>
-		</button>
+		<div class="flex items-center gap-2">
+			<!-- Bookmark -->
+			<button class="flex flex-col items-center justify-center gap-1 text-[#A0A0A0] hover:text-[#b8ff3c] transition-colors group">
+				<div class="p-1.5 rounded-full group-active:bg-[#b8ff3c]/10 group-active:scale-90 transition-all">
+					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+						<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+					</svg>
+				</div>
+			</button>
+		</div>
 	</div>
 </article>

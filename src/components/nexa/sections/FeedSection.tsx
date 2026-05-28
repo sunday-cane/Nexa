@@ -97,37 +97,84 @@ export function FeedSection() {
       )}
 
       {isCloud && (
-        <div className="cloud-badge" style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(34,197,94,0.1)', color: '#22c55e', border: '1px solid rgba(34,197,94,0.2)' }}>
-          <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse shadow-[0_0_8px_#22c55e]"></span>
-          <span className="font-mono text-xs uppercase tracking-widest">Global Signal Grid Active • Connection Secured</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(34,197,94,0.08)', color: '#22c55e', border: '1px solid rgba(34,197,94,0.15)', borderRadius: '999px', padding: '5px 14px', marginBottom: '8px', width: 'fit-content' }}>
+          <span style={{ width: '6px', height: '6px', background: '#22c55e', borderRadius: '50%', display: 'inline-block', boxShadow: '0 0 8px #22c55e', animation: 'pulse 2s infinite' }}></span>
+          <span style={{ fontFamily: 'monospace', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.12em' }}>Global Signal Grid · Secured</span>
         </div>
       )}
 
-      <nav className="feed-tabs">
-        {FEED_TABS.map(({ filter, label }) => (
-          <button
-            key={filter}
-            type="button"
-            className={`feed-tab ${feedFilter === filter ? "active" : ""}`}
-            onClick={() => setFeedFilter(filter)}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
-
-      <section className="naked-panel">
-        <div className="insta-rail">
-          {/* Add Pulse Button */}
-          <div className="insta-ring-wrapper" onClick={() => pulseFileRef.current?.click()}>
-             <div className="insta-ring add-pulse">
-                <div className="insta-ring-inner">
-                   <svg width="24" height="24" fill="none" stroke="var(--muted)" strokeWidth="2" viewBox="0 0 24 24"><path d="M12 5v14m-7-7h14"></path></svg>
-                </div>
-             </div>
-             <span className="muted small" style={{ fontSize: '0.7rem', fontWeight: 600 }}>Your Pulse</span>
+      {/* ── VIP Stories / Pulse Rail ── */}
+      <section style={{
+        background: 'linear-gradient(135deg, rgba(13,17,23,0.95) 0%, rgba(22,27,34,0.9) 100%)',
+        border: '1px solid rgba(184,255,60,0.1)',
+        borderRadius: '20px',
+        padding: '16px 20px',
+        backdropFilter: 'blur(20px)',
+        position: 'relative',
+        overflow: 'hidden',
+      }}>
+        {/* Subtle grid background */}
+        <div style={{
+          position: 'absolute', inset: 0, borderRadius: '20px', pointerEvents: 'none',
+          backgroundImage: 'linear-gradient(rgba(184,255,60,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(184,255,60,0.025) 1px, transparent 1px)',
+          backgroundSize: '24px 24px',
+        }} />
+        
+        {/* Section Label */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', position: 'relative' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ width: '3px', height: '14px', background: 'linear-gradient(to bottom, #39FF14, #22d3ee)', borderRadius: '999px' }} />
+            <span style={{ fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase', color: 'rgba(230,237,243,0.5)' }}>
+              Live Signals
+            </span>
           </div>
-          
+          <span style={{ fontSize: '0.65rem', color: 'rgba(184,255,60,0.5)', fontFamily: 'monospace', letterSpacing: '0.1em' }}>
+            {activePulses.length} ACTIVE
+          </span>
+        </div>
+
+        {/* Scrollable avatar rail */}
+        <div style={{
+          display: 'flex',
+          gap: '20px',
+          overflowX: 'auto',
+          paddingBottom: '4px',
+          scrollbarWidth: 'none',
+          msOverflowStyle: 'none',
+          position: 'relative',
+        }}>
+          {/* Add Pulse — YOUR pulse button */}
+          <div
+            onClick={() => pulseFileRef.current?.click()}
+            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer', minWidth: '58px', flexShrink: 0 }}
+          >
+            <div style={{
+              width: '58px', height: '58px', borderRadius: '50%', position: 'relative',
+              background: 'linear-gradient(135deg, #39FF14, #22d3ee)',
+              padding: '2px',
+            }}>
+              <div style={{
+                width: '100%', height: '100%', borderRadius: '50%',
+                background: '#0d1117',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                boxShadow: '0 0 20px rgba(57,255,20,0.3) inset',
+              }}>
+                <svg width="22" height="22" fill="none" stroke="url(#addGrad)" strokeWidth="2.5" viewBox="0 0 24 24">
+                  <defs>
+                    <linearGradient id="addGrad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stopColor="#39FF14"/>
+                      <stop offset="100%" stopColor="#22d3ee"/>
+                    </linearGradient>
+                  </defs>
+                  <path d="M12 5v14m-7-7h14"/>
+                </svg>
+              </div>
+            </div>
+            <span style={{ fontSize: '0.65rem', fontWeight: 700, color: 'rgba(230,237,243,0.6)', letterSpacing: '0.05em', textAlign: 'center', maxWidth: '58px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              Your Pulse
+            </span>
+          </div>
+
           <input
             ref={pulseFileRef}
             type="file"
@@ -137,23 +184,111 @@ export function FeedSection() {
             style={{ display: 'none' }}
           />
 
-          {/* Active Pulses */}
-          {activePulses.map((pulse) => (
-             <div key={pulse.id} className="insta-ring-wrapper" onClick={() => setStoriesOpen(true)}>
-                <div className="insta-ring">
-                   <div className="insta-ring-inner">
-                      {pulse.mediaUrl ? (
-                         <img src={pulse.mediaUrl} alt="Pulse" />
-                      ) : (
-                         pulse.id.slice(0, 2).toUpperCase()
-                      )}
-                   </div>
+          {/* Active Pulses — VIP avatar rings */}
+          {activePulses.map((pulse, i) => {
+            const colors = [
+              ['#39FF14', '#22d3ee'],
+              ['#ff3b5c', '#ff9f0a'],
+              ['#bf5af2', '#22d3ee'],
+              ['#22d3ee', '#39FF14'],
+            ];
+            const [c1, c2] = colors[i % colors.length];
+            return (
+              <div
+                key={pulse.id}
+                onClick={() => setStoriesOpen(true)}
+                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer', minWidth: '58px', flexShrink: 0 }}
+              >
+                {/* Rotating gradient ring */}
+                <div style={{
+                  width: '58px', height: '58px', borderRadius: '50%', position: 'relative',
+                  background: `linear-gradient(135deg, ${c1}, ${c2})`,
+                  padding: '2.5px',
+                  boxShadow: `0 0 16px ${c1}55`,
+                  animation: 'ringGlow 3s ease-in-out infinite alternate',
+                }}>
+                  <div style={{
+                    width: '100%', height: '100%', borderRadius: '50%',
+                    background: '#0d1117',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    overflow: 'hidden',
+                    fontSize: '1rem', fontWeight: 800, color: c1,
+                  }}>
+                    {pulse.mediaUrl ? (
+                      <img src={pulse.mediaUrl} alt="Pulse" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                    ) : (
+                      pulse.id.slice(0, 2).toUpperCase()
+                    )}
+                  </div>
                 </div>
-                <span className="muted small" style={{ fontSize: '0.7rem', fontWeight: 600 }}>{pulse.id.slice(0, 5)}</span>
-             </div>
+                <span style={{ fontSize: '0.65rem', fontWeight: 700, color: 'rgba(230,237,243,0.55)', letterSpacing: '0.05em', textAlign: 'center', maxWidth: '58px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {pulse.id.slice(0, 6)}
+                </span>
+              </div>
+            );
+          })}
+
+          {/* Empty state ghost users for VIP feel */}
+          {activePulses.length === 0 && [
+            { label: 'GHOST-A', c1: '#ff3b5c', c2: '#ff9f0a' },
+            { label: 'NODE-7', c1: '#bf5af2', c2: '#22d3ee' },
+            { label: 'ANON-X', c1: '#22d3ee', c2: '#39FF14' },
+          ].map(({ label, c1, c2 }) => (
+            <div key={label} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer', minWidth: '58px', flexShrink: 0, opacity: 0.35 }}>
+              <div style={{ width: '58px', height: '58px', borderRadius: '50%', background: `linear-gradient(135deg, ${c1}, ${c2})`, padding: '2.5px' }}>
+                <div style={{ width: '100%', height: '100%', borderRadius: '50%', background: '#0d1117', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem', fontWeight: 800, color: c1 }}>
+                  {label.slice(0, 2)}
+                </div>
+              </div>
+              <span style={{ fontSize: '0.65rem', fontWeight: 700, color: 'rgba(230,237,243,0.4)', letterSpacing: '0.05em' }}>{label}</span>
+            </div>
           ))}
         </div>
       </section>
+
+      {/* ── VIP Feed Tabs ── */}
+      <div style={{
+        display: 'flex',
+        gap: '6px',
+        background: 'rgba(13,17,23,0.8)',
+        border: '1px solid rgba(255,255,255,0.06)',
+        borderRadius: '14px',
+        padding: '5px',
+        backdropFilter: 'blur(12px)',
+      }}>
+        {FEED_TABS.map(({ filter, label }) => (
+          <button
+            key={filter}
+            type="button"
+            onClick={() => setFeedFilter(filter)}
+            style={{
+              flex: 1,
+              padding: '9px 0',
+              borderRadius: '10px',
+              borderWidth: 0,
+              borderTopWidth: feedFilter === filter ? '1px' : 0,
+              borderTopStyle: 'solid',
+              borderTopColor: feedFilter === filter ? 'rgba(57,255,20,0.3)' : 'transparent',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              letterSpacing: '0.04em',
+              transition: 'all 0.25s ease',
+              ...(feedFilter === filter ? {
+                background: 'linear-gradient(135deg, rgba(57,255,20,0.2) 0%, rgba(34,211,238,0.1) 100%)',
+                color: '#39FF14',
+                boxShadow: '0 0 12px rgba(57,255,20,0.2), 0 0 1px rgba(57,255,20,0.5) inset',
+              } : {
+                background: 'transparent',
+                color: 'rgba(132,141,151,0.8)',
+              }),
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
       {/* Compact Composer (Naked Integration) */}
       <section className="naked-panel" style={{ paddingTop: 0 }}>

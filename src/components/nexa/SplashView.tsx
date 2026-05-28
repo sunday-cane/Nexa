@@ -98,8 +98,15 @@ export function SplashView() {
   return (
     <section className="view splash-view">
       <canvas ref={canvasRef} className="bg-canvas" aria-hidden />
-      <div className="splash-card glass">
-        <h1 className="brand">NEXA</h1>
+      <div className="splash-card glass flex flex-col items-center">
+        <div className="relative flex items-center justify-center mb-4">
+          <div className="absolute inset-0 bg-[#39FF14] blur-[60px] opacity-20 rounded-full scale-150"></div>
+          <img
+            src="/logo.png"
+            alt="Nexa Logo"
+            className="relative z-10 w-[55vw] max-w-[200px] md:max-w-[300px] h-auto drop-shadow-[0_0_20px_rgba(57,255,20,0.4)] object-contain"
+          />
+        </div>
         <p className="muted">Cyber Command Interface</p>
         <div className="loader-track">
           <div className={`loader-fill ${loaded ? "loaded" : ""}`} />

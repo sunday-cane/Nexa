@@ -493,7 +493,7 @@ export function NexaProvider({ children }: { children: ReactNode }) {
         if (!data.likedPosts.includes(postKey)) {
           void supabaseLikePost(post.id, data.session.userId);
         } else {
-          void supabaseUnlikePost(post.id);
+          void supabaseUnlikePost(post.id, data.session.userId);
         }
       }
 

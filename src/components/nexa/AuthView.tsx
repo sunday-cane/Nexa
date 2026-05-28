@@ -2,14 +2,16 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useNexaStore } from "@/hooks/useNexaStore";
 import { supabaseSignIn, supabaseSignUp } from "@/lib/supabase/api";
 
 export function AuthView() {
-  const { isCloud, setView, persist, refreshCloud } = useNexaStore();
+  const { isCloud, authMode, setView, persist, refreshCloud } = useNexaStore();
   const router = useRouter();
 
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  // Sync mode with store authMode (set by /login and /signup pages)
+  const mode = authMode === "register" ? "signup" : "login";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [alias, setAlias] = useState("");
@@ -21,81 +23,73 @@ export function AuthView() {
 
   async function handleAuth(e: FormEvent) {
     e.preventDefault();
+    setMessage("");
     const sanitized = email.trim().toLowerCase();
 
     if (!validateEmail(sanitized)) {
-      setMessage("CRITICAL: Invalid email signature.");
+      setMessage("⚠ Invalid email address.");
       setSuccess(false);
       return;
     }
     if (password.length < 6) {
-      setMessage("CRITICAL: Passkey must be at least 6 characters.");
+      setMessage("⚠ Password must be at least 6 characters.");
+      setSuccess(false);
+      return;
+    }
+    if (mode === "signup" && !alias.trim()) {
+      setMessage("⚠ Ghost alias is required.");
       setSuccess(false);
       return;
     }
 
-    setLoading(true);
-    setMessage("INITIATING SECURE HANDSHAKE...");
-
-    const isBypass = !isCloud || sanitized.startsWith("test") || sanitized.startsWith("admin");
-
-    if (isBypass) {
-      setMessage("DEVELOPER BYPASS GRANTED.");
-      setTimeout(() => {
-        persist((prev) => ({
-          ...prev,
-          session: { alias: sanitized.split("@")[0], ghostId: "GHOST-DEV", email: sanitized },
-          onboardingComplete: false,
-        }));
-        setSuccess(true);
-        setView("dashboard");
-        router.push("/feed");
-      }, 1000);
+    // Block access entirely if Supabase is not configured
+    if (!isCloud) {
+      setMessage("⚠ Network unavailable. Contact admin.");
+      setSuccess(false);
+      setLoading(false);
       return;
     }
+
+    setLoading(true);
+    setMessage("Authenticating...");
 
     let res;
     if (mode === "login") {
       res = await supabaseSignIn(sanitized, password);
     } else {
-      if (!alias.trim()) {
-         setMessage("CRITICAL: Alias required for new ghost.");
-         setLoading(false);
-         setSuccess(false);
-         return;
-      }
       res = await supabaseSignUp(sanitized, password, alias.trim());
-      if (!('error' in res)) {
-         // Auto login after signup
-         res = await supabaseSignIn(sanitized, password);
+      if (!("error" in res)) {
+        // Auto login after successful signup
+        res = await supabaseSignIn(sanitized, password);
       }
     }
 
     setLoading(false);
 
-    if (res && 'error' in res) {
-      setMessage(`ACCESS DENIED: ${res.error.toUpperCase()}`);
+    if (!res || "error" in res) {
+      const errMsg = (res as any)?.error ?? "Authentication failed.";
+      setMessage(`⚠ ${errMsg}`);
       setSuccess(false);
       return;
     }
 
-    if (res && 'alias' in res) {
-       persist((prev) => ({
-         ...prev,
-         session: {
-           alias: res.alias,
-           ghostId: res.ghostId,
-           email: res.email,
-           userId: res.userId,
-         },
-       }));
-       await refreshCloud();
-       setSuccess(true);
-       setMessage("AUTHENTICATION SUCCESSFUL. ENTERING THE VOID.");
-       setTimeout(() => {
-         setView("dashboard");
-         router.push("/feed");
-       }, 1500);
+    if ("alias" in res) {
+      persist((prev) => ({
+        ...prev,
+        session: {
+          alias: res.alias,
+          ghostId: res.ghostId,
+          email: res.email,
+          userId: res.userId,
+        },
+      }));
+      await refreshCloud();
+      setSuccess(true);
+      setMessage("✓ Access granted. Entering the void...");
+      setTimeout(() => {
+        setView("dashboard");
+        router.push("/feed");
+      }, 1200);
     }
   }
 
@@ -177,14 +171,12 @@ export function AuthView() {
         </form>
 
         <div style={{ marginTop: "24px", textAlign: "center" }}>
-          <button 
-            type="button" 
-            className="btn-outline" 
-            onClick={() => setMode(mode === "login" ? "signup" : "login")}
-            style={{ fontSize: "0.75rem", textTransform: "uppercase", letterSpacing: "1px", border: "none", background: "transparent", opacity: 0.7 }}
+          <Link 
+            href={mode === "login" ? "/signup" : "/login"}
+            style={{ fontSize: "0.75rem", textTransform: "uppercase", letterSpacing: "1px", opacity: 0.7, color: "var(--accent)", textDecoration: "none" }}
           >
-            {mode === "login" ? "Request New Ghost Node (Sign Up)" : "Existing Node? Initiate Link (Login)"}
-          </button>
+            {mode === "login" ? "No account? Create Ghost Node →" : "Already a ghost? Sign In →"}
+          </Link>
         </div>
       </div>
     </section>

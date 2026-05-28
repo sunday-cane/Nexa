@@ -1,17 +1,54 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
 import { getClientOrNull } from "@/lib/supabase/client";
 import { PostComment } from "@/lib/types";
 import { useNexaStore } from "@/hooks/useNexaStore";
 import DOMPurify from "dompurify";
-import { Send, Flag } from "lucide-react";
-import { cryptoRandomId, generateGhostId } from "@/lib/ids";
+import { cryptoRandomId } from "@/lib/ids";
 
 interface CommentsSectionProps {
   postId: string;
   opGhostId?: string;
+}
+
+function timeAgo(dateStr: string) {
+  const diff = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
+  if (diff < 60) return `${diff}s`;
+  if (diff < 3600) return `${Math.floor(diff / 60)}m`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h`;
+  return `${Math.floor(diff / 86400)}d`;
+}
+
+function ghostColor(id: string) {
+  const colors = [
+    ["#39FF14", "#0d1117"],
+    ["#ff3b5c", "#1a0008"],
+    ["#22d3ee", "#001a1f"],
+    ["#bf5af2", "#12001f"],
+    ["#ff9f0a", "#1f0f00"],
+    ["#30d158", "#001209"],
+  ];
+  const i = id.charCodeAt(0) % colors.length;
+  return colors[i];
+}
+
+function GhostAvatar({ ghostId, size = 36 }: { ghostId: string; size?: number }) {
+  const [fg, bg] = ghostColor(ghostId);
+  const initials = ghostId.slice(0, 2).toUpperCase();
+  return (
+    <div style={{
+      width: size, height: size, borderRadius: "50%",
+      background: `radial-gradient(circle at 30% 30%, ${fg}33, ${bg})`,
+      border: `1.5px solid ${fg}66`,
+      display: "flex", alignItems: "center", justifyContent: "center",
+      fontSize: size * 0.33, fontWeight: 800, color: fg,
+      flexShrink: 0,
+      boxShadow: `0 0 8px ${fg}33`,
+    }}>
+      {initials}
+    </div>
+  );
 }
 
 export function CommentsSection({ postId, opGhostId }: CommentsSectionProps) {
@@ -19,49 +56,26 @@ export function CommentsSection({ postId, opGhostId }: CommentsSectionProps) {
   const [comments, setComments] = useState<PostComment[]>([]);
   const [loading, setLoading] = useState(true);
   const [input, setInput] = useState("");
+  const [likedComments, setLikedComments] = useState<Set<string>>(new Set());
+  const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [lastCommentTime, setLastCommentTime] = useState(0);
-  const [hasMore, setHasMore] = useState(true);
-  const [page, setPage] = useState(0);
-
-  // Event buffer for realtime updates (Scalability)
+  const [submitting, setSubmitting] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const eventBuffer = useRef<PostComment[]>([]);
   const bufferInterval = useRef<NodeJS.Timeout | null>(null);
 
-  const listRef = useRef<HTMLDivElement>(null);
-
-  // High-Performance Virtualization Setup
-  const virtualizer = useVirtualizer({
-    count: comments.length,
-    getScrollElement: () => listRef.current,
-    estimateSize: () => 80, // Estimated pixel height per comment
-    overscan: 5,
-  });
-
-  const fetchComments = useCallback(async (pageIndex = 0) => {
+  const fetchComments = useCallback(async () => {
     const supabase = getClientOrNull();
-    if (!isCloud || !supabase) {
-      setLoading(false);
-      return;
-    }
-    
+    if (!isCloud || !supabase) { setLoading(false); return; }
     try {
       const { data: fetched, error } = await supabase
         .from("post_comments")
         .select("*")
         .eq("post_id", postId)
         .order("created_at", { ascending: false })
-        .range(pageIndex * 20, (pageIndex + 1) * 20 - 1);
-
-      if (error) throw error;
-      
-      if (fetched) {
-        if (pageIndex === 0) {
-          setComments(fetched);
-        } else {
-          setComments(prev => [...prev, ...fetched]);
-        }
-        setHasMore(fetched.length === 20);
-      }
+        .limit(40);
+      if (!error && fetched) setComments(fetched);
     } catch (e) {
       console.error("Failed to fetch comments:", e);
     } finally {
@@ -69,46 +83,30 @@ export function CommentsSection({ postId, opGhostId }: CommentsSectionProps) {
     }
   }, [postId, isCloud]);
 
-  useEffect(() => {
-    fetchComments(0);
-  }, [fetchComments]);
+  useEffect(() => { fetchComments(); }, [fetchComments]);
 
-  // Realtime subscription with Event Buffer to prevent UI freezing
   useEffect(() => {
     const supabase = getClientOrNull();
     if (!isCloud || !supabase) return;
-    
     const channel = supabase
       .channel(`comments:${postId}`)
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "post_comments", filter: `post_id=eq.${postId}` },
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "post_comments", filter: `post_id=eq.${postId}` },
         (payload) => {
-          const newComment = payload.new as PostComment;
-          // Avoid duplicating our own optimistic updates
-          if (newComment.author_id !== data.session?.userId) {
-            eventBuffer.current.push(newComment);
-          }
+          const c = payload.new as PostComment;
+          if (c.author_id !== data.session?.userId) eventBuffer.current.push(c);
         }
-      )
-      .subscribe();
-
+      ).subscribe();
     bufferInterval.current = setInterval(() => {
       if (eventBuffer.current.length > 0) {
         setComments(prev => {
           const combined = [...eventBuffer.current, ...prev];
-          // Deduplicate by ID
-          const unique = combined.filter((c, index, self) => 
-            index === self.findIndex((t) => t.id === c.id)
-          );
-          // Sort descending
+          const unique = combined.filter((c, i, self) => i === self.findIndex(t => t.id === c.id));
           unique.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
           return unique;
         });
         eventBuffer.current = [];
       }
-    }, 1000); // Flush buffer every second
-
+    }, 1000);
     return () => {
       supabase.removeChannel(channel);
       if (bufferInterval.current) clearInterval(bufferInterval.current);
@@ -117,40 +115,32 @@ export function CommentsSection({ postId, opGhostId }: CommentsSectionProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || !data.session?.userId) return;
-
-    // Rate Limiting Logic (5 seconds)
+    if (!input.trim()) return;
     const now = Date.now();
-    if (now - lastCommentTime < 5000) {
-      showToast("Rate limit active. Please wait 5 seconds.", "warn");
-      return;
-    }
+    if (now - lastCommentTime < 5000) { showToast("Wait 5 seconds between signals.", "warn"); return; }
+    const sanitized = DOMPurify.sanitize(input.trim());
+    if (!sanitized) return;
+    setSubmitting(true);
 
-    // Client-side Sanitization to prevent XSS
-    const sanitizedInput = DOMPurify.sanitize(input.trim());
-    if (!sanitizedInput) return;
-
-    // Ephemeral Identity Logic
-    const isOp = data.session.ghostId === opGhostId;
-    // Generate a fresh anonymous handle if not the OP
-    const ghostIdToUse = isOp ? opGhostId : `Anonymous_${Math.floor(Math.random() * 10000)}`;
+    const isOp = data.session?.ghostId === opGhostId;
+    const ghostIdToUse = isOp ? (opGhostId ?? "OP") : `GHOST-${Math.floor(Math.random() * 9999).toString().padStart(4, "0")}`;
 
     const newComment: PostComment = {
       id: cryptoRandomId(),
       post_id: postId,
-      author_id: data.session.userId,
-      author_ghost_id: ghostIdToUse || "Anonymous",
-      content: sanitizedInput,
+      author_id: data.session?.userId ?? "anon",
+      author_ghost_id: ghostIdToUse,
+      content: sanitized,
       is_op: isOp,
       created_at: new Date().toISOString(),
     };
 
-    // Optimistic Update for "instant" feel
     setComments(prev => [newComment, ...prev]);
     setInput("");
+    setReplyingTo(null);
     setLastCommentTime(now);
 
-    if (isCloud) {
+    if (isCloud && data.session?.userId) {
       const supabase = getClientOrNull();
       if (supabase) {
         const { error } = await supabase.from("post_comments").insert({
@@ -158,147 +148,264 @@ export function CommentsSection({ postId, opGhostId }: CommentsSectionProps) {
           author_id: newComment.author_id,
           author_ghost_id: newComment.author_ghost_id,
           content: newComment.content,
-          is_op: newComment.is_op
+          is_op: newComment.is_op,
         });
-        
         if (error) {
           showToast("Signal failed to transmit.", "warn");
-          // Revert optimistic update on failure
           setComments(prev => prev.filter(c => c.id !== newComment.id));
         }
       }
     }
+    setSubmitting(false);
   };
 
-  const handleFlag = async (commentId: string) => {
-    if (!data.session?.userId) return;
-    
-    // Optimistic toast feedback
-    showToast("Report submitted to moderation.", "info");
-    
-    if (isCloud) {
-      const supabase = getClientOrNull();
-      if (supabase) {
-        await supabase.from("content_flags").insert({
-          reporter_id: data.session.userId,
-          target_type: "comment",
-          target_id: commentId,
-          reason: "User flagged anomalous content"
-        });
-      }
-    }
+  const toggleLike = (id: string) => {
+    setLikedComments(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
   };
 
   return (
-    <div className="flex flex-col h-full bg-black text-white w-full border border-neutral-800 rounded-lg overflow-hidden font-mono">
-      {/* Header */}
-      <div className="p-4 border-b border-neutral-800 flex items-center justify-between bg-black">
-        <h3 className="font-bold uppercase tracking-widest text-sm text-neutral-400">Comments</h3>
-        <span className="text-xs font-mono text-neutral-500">{comments.length} SECURED</span>
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", background: "#0a0a0a" }}>
+
+      {/* ── Comments count header ── */}
+      <div style={{
+        padding: "12px 16px 10px",
+        borderBottom: "1px solid rgba(255,255,255,0.06)",
+        display: "flex", alignItems: "center", justifyContent: "center",
+        position: "relative",
+      }}>
+        <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "rgba(230,237,243,0.9)", letterSpacing: "0.05em" }}>
+          {comments.length > 0 ? `${comments.length} Comments` : "Comments"}
+        </span>
+        {/* Nexa anomalous badge */}
+        <div style={{
+          position: "absolute", right: "16px",
+          fontSize: "0.6rem", color: "rgba(57,255,20,0.5)",
+          fontFamily: "monospace", letterSpacing: "0.1em",
+          textTransform: "uppercase",
+        }}>
+          🔒 Encrypted
+        </div>
       </div>
 
-      {/* Virtualized List Container */}
-      <div 
-        ref={listRef} 
-        className="flex-1 overflow-y-auto custom-scrollbar p-0 bg-black"
-        style={{ height: '400px' }}
+      {/* ── Scrollable comment list ── */}
+      <div
+        ref={listRef}
+        style={{ flex: 1, overflowY: "auto", padding: "8px 0", WebkitOverflowScrolling: "touch" as any }}
+        className="custom-scrollbar"
       >
-        {loading && comments.length === 0 ? (
-          <div className="flex justify-center items-center h-full text-neutral-500 text-xs tracking-widest animate-pulse">
-            [ DECRYPTING... ]
-          </div>
+        {loading ? (
+          /* Skeleton loaders */
+          [1, 2, 3].map(i => (
+            <div key={i} style={{ display: "flex", gap: "12px", padding: "12px 16px", alignItems: "flex-start" }}>
+              <div style={{ width: 36, height: 36, borderRadius: "50%", background: "rgba(255,255,255,0.06)", flexShrink: 0 }} />
+              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "6px" }}>
+                <div style={{ height: 10, width: "30%", background: "rgba(255,255,255,0.06)", borderRadius: 6 }} />
+                <div style={{ height: 12, width: "80%", background: "rgba(255,255,255,0.04)", borderRadius: 6 }} />
+              </div>
+            </div>
+          ))
         ) : comments.length === 0 ? (
-          <div className="flex justify-center items-center h-full text-neutral-600 text-xs tracking-widest">
-            [ NO SIGNALS DETECTED ]
+          <div style={{
+            display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+            height: "160px", gap: "12px",
+          }}>
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.15)" strokeWidth="1.5">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+            <span style={{ fontSize: "0.82rem", color: "rgba(255,255,255,0.25)", fontWeight: 500 }}>
+              No comments yet
+            </span>
+            <span style={{ fontSize: "0.72rem", color: "rgba(255,255,255,0.15)" }}>
+              Be the first to signal
+            </span>
           </div>
         ) : (
-          <div
-            style={{
-              height: `${virtualizer.getTotalSize()}px`,
-              width: '100%',
-              position: 'relative',
-            }}
-          >
-            {virtualizer.getVirtualItems().map((virtualItem) => {
-              const comment = comments[virtualItem.index];
-              return (
-                <div
-                  key={comment.id}
-                  className="absolute top-0 left-0 w-full px-4 py-2 border-b border-neutral-900/50"
-                  style={{
-                    height: `${virtualItem.size}px`,
-                    transform: `translateY(${virtualItem.start}px)`,
-                  }}
-                >
-                  <div className="group flex flex-col h-full justify-center">
-                    <div className="flex items-center justify-between mb-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-xs text-neutral-300">
-                          {comment.author_ghost_id}
-                        </span>
-                        {comment.is_op && (
-                          <span className="bg-white text-black text-[9px] px-1.5 py-0.5 rounded-sm uppercase font-bold tracking-widest">
-                            OP
-                          </span>
-                        )}
-                        <span className="text-[10px] text-neutral-600">
-                          {new Date(comment.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                      </div>
-                      <button 
-                        onClick={() => handleFlag(comment.id)}
-                        className="opacity-0 group-hover:opacity-100 transition-opacity text-neutral-600 hover:text-white"
-                        title="Flag Content"
-                      >
-                        <Flag size={14} />
-                      </button>
-                    </div>
-                    {/* Sanitized HTML injection */}
-                    <p 
-                      className="text-sm text-neutral-400 leading-relaxed break-words" 
-                      dangerouslySetInnerHTML={{ __html: comment.content }} 
-                    />
+          comments.map((comment) => {
+            const isLiked = likedComments.has(comment.id);
+            const [accentColor] = ghostColor(comment.author_ghost_id);
+            return (
+              <div
+                key={comment.id}
+                style={{
+                  display: "flex", gap: "12px", padding: "12px 16px",
+                  alignItems: "flex-start",
+                  transition: "background 0.15s ease",
+                }}
+                onMouseEnter={e => (e.currentTarget.style.background = "rgba(255,255,255,0.02)")}
+                onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
+              >
+                {/* Avatar */}
+                <GhostAvatar ghostId={comment.author_ghost_id} size={36} />
+
+                {/* Content */}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "3px", flexWrap: "wrap" }}>
+                    <span style={{ fontSize: "0.82rem", fontWeight: 700, color: accentColor }}>
+                      {comment.author_ghost_id}
+                    </span>
+                    {comment.is_op && (
+                      <span style={{
+                        fontSize: "0.6rem", fontWeight: 800, textTransform: "uppercase",
+                        background: "rgba(57,255,20,0.15)", color: "#39FF14",
+                        border: "1px solid rgba(57,255,20,0.3)",
+                        padding: "1px 5px", borderRadius: "4px", letterSpacing: "0.08em",
+                      }}>
+                        OP
+                      </span>
+                    )}
+                    <span style={{ fontSize: "0.72rem", color: "rgba(255,255,255,0.25)" }}>
+                      {timeAgo(comment.created_at)}
+                    </span>
                   </div>
+
+                  {/* Comment text */}
+                  <p
+                    style={{
+                      margin: "0 0 8px", fontSize: "0.88rem",
+                      color: "rgba(230,237,243,0.85)", lineHeight: "1.5",
+                      wordBreak: "break-word",
+                    }}
+                    dangerouslySetInnerHTML={{ __html: comment.content }}
+                  />
+
+                  {/* Reply button */}
+                  <button
+                    onClick={() => {
+                      setReplyingTo(comment.author_ghost_id);
+                      setInput(`@${comment.author_ghost_id} `);
+                      inputRef.current?.focus();
+                    }}
+                    style={{
+                      background: "none", border: "none", cursor: "pointer", padding: 0,
+                      fontSize: "0.72rem", fontWeight: 700, color: "rgba(255,255,255,0.3)",
+                      letterSpacing: "0.04em", textTransform: "uppercase",
+                      transition: "color 0.15s",
+                      fontFamily: "inherit",
+                    }}
+                    onMouseEnter={e => (e.currentTarget.style.color = "rgba(255,255,255,0.7)")}
+                    onMouseLeave={e => (e.currentTarget.style.color = "rgba(255,255,255,0.3)")}
+                  >
+                    Reply
+                  </button>
                 </div>
-              );
-            })}
-          </div>
+
+                {/* Heart like button */}
+                <button
+                  onClick={() => toggleLike(comment.id)}
+                  style={{
+                    background: "none", border: "none", cursor: "pointer",
+                    display: "flex", flexDirection: "column", alignItems: "center", gap: "2px",
+                    padding: "4px",
+                    WebkitTapHighlightColor: "transparent",
+                    transition: "transform 0.15s ease",
+                    flexShrink: 0,
+                  }}
+                  onMouseDown={e => (e.currentTarget.style.transform = "scale(0.85)")}
+                  onMouseUp={e => (e.currentTarget.style.transform = "scale(1)")}
+                >
+                  <svg
+                    width="16" height="16" viewBox="0 0 24 24"
+                    fill={isLiked ? "#ff3b5c" : "none"}
+                    stroke={isLiked ? "#ff3b5c" : "rgba(255,255,255,0.3)"}
+                    strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+                    style={{ transition: "all 0.2s ease", filter: isLiked ? "drop-shadow(0 0 4px rgba(255,59,92,0.6))" : "none" }}
+                  >
+                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                  </svg>
+                </button>
+              </div>
+            );
+          })
         )}
-        
-        {hasMore && comments.length > 0 && (
-          <div className="p-4 flex justify-center border-t border-neutral-900/50">
-            <button 
-              onClick={() => {
-                const next = page + 1;
-                setPage(next);
-                fetchComments(next);
-              }}
-              className="px-4 py-2 font-mono text-xs text-neutral-500 hover:text-white transition-colors uppercase tracking-widest border border-neutral-800 rounded-md hover:border-neutral-600"
+      </div>
+
+      {/* ── Instagram-style input bar ── */}
+      <div style={{
+        borderTop: "1px solid rgba(255,255,255,0.07)",
+        background: "#0d0d0d",
+        padding: "10px 16px",
+        paddingBottom: "max(10px, env(safe-area-inset-bottom))",
+      }}>
+        {/* Reply indicator */}
+        {replyingTo && (
+          <div style={{
+            display: "flex", alignItems: "center", justifyContent: "space-between",
+            marginBottom: "8px", padding: "6px 10px",
+            background: "rgba(57,255,20,0.06)", borderRadius: "8px",
+            border: "1px solid rgba(57,255,20,0.15)",
+          }}>
+            <span style={{ fontSize: "0.72rem", color: "rgba(57,255,20,0.7)", fontWeight: 600 }}>
+              Replying to @{replyingTo}
+            </span>
+            <button
+              onClick={() => { setReplyingTo(null); setInput(""); }}
+              style={{ background: "none", border: "none", cursor: "pointer", color: "rgba(255,255,255,0.4)", padding: "0 4px", fontFamily: "inherit" }}
             >
-              Load More
+              ✕
             </button>
           </div>
         )}
-      </div>
 
-      {/* Composer */}
-      <div className="p-4 border-t border-neutral-800 bg-black">
-        <form onSubmit={handleSubmit} className="relative flex items-center">
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Transmit signal..."
-            className="w-full bg-neutral-900/50 border border-neutral-800 rounded-md py-3 pl-4 pr-12 text-sm text-white placeholder-neutral-600 focus:outline-none focus:border-neutral-600 focus:bg-neutral-900 font-mono transition-all"
-            maxLength={500}
-            autoComplete="off"
-          />
+        <form onSubmit={handleSubmit} style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          {/* User avatar */}
+          <GhostAvatar ghostId={data.session?.ghostId ?? "NX"} size={32} />
+
+          {/* Input field */}
+          <div style={{
+            flex: 1, display: "flex", alignItems: "center",
+            background: "rgba(255,255,255,0.05)",
+            border: "1px solid rgba(255,255,255,0.1)",
+            borderRadius: "24px",
+            padding: "0 14px",
+            transition: "border-color 0.2s ease",
+          }}
+            onFocusCapture={e => (e.currentTarget.style.borderColor = "rgba(57,255,20,0.4)")}
+            onBlurCapture={e => (e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)")}
+          >
+            <input
+              ref={inputRef}
+              type="text"
+              value={input}
+              onChange={e => setInput(e.target.value)}
+              placeholder="Add a comment…"
+              maxLength={500}
+              autoComplete="off"
+              style={{
+                flex: 1, background: "none", border: "none", outline: "none",
+                color: "#e6edf3", fontSize: "0.88rem", padding: "10px 0",
+                fontFamily: "inherit",
+              }}
+            />
+            {/* Emoji placeholder */}
+            <button
+              type="button"
+              onClick={() => showToast("Emoji picker coming soon.", "info")}
+              style={{ background: "none", border: "none", cursor: "pointer", fontSize: "1.1rem", padding: "4px", lineHeight: 1 }}
+            >
+              😊
+            </button>
+          </div>
+
+          {/* Post button */}
           <button
             type="submit"
-            disabled={!input.trim()}
-            className="absolute right-2 p-2 text-neutral-500 hover:text-white disabled:opacity-30 transition-colors"
+            disabled={!input.trim() || submitting}
+            style={{
+              background: "none", border: "none", cursor: "pointer",
+              fontSize: "0.82rem", fontWeight: 700,
+              color: input.trim() ? "#39FF14" : "rgba(57,255,20,0.25)",
+              transition: "color 0.2s, filter 0.2s",
+              filter: input.trim() ? "drop-shadow(0 0 6px rgba(57,255,20,0.4))" : "none",
+              fontFamily: "inherit",
+              padding: "4px 2px",
+              flexShrink: 0,
+            }}
           >
-            <Send size={18} />
+            {submitting ? "..." : "Post"}
           </button>
         </form>
       </div>

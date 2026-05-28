@@ -335,9 +335,8 @@ textarea {
 }
 
 .dashboard-sidebar {
-  width: 72px;
-  min-width: 72px;
-  transition: width 0.3s ease-in-out;
+  width: 240px;
+  min-width: 240px;
   overflow: hidden;
   white-space: nowrap;
   padding: 14px;
@@ -347,16 +346,11 @@ textarea {
   height: calc(100vh - 48px);
   position: sticky;
   top: 24px;
-}
-
-.dashboard-sidebar:hover {
-  width: 240px;
 }
 
 .dashboard-panel {
   width: 72px;
   min-width: 72px;
-  transition: width 0.3s ease-in-out;
   overflow: hidden;
   white-space: nowrap;
   padding: 14px;
@@ -366,10 +360,6 @@ textarea {
   height: calc(100vh - 48px);
   position: sticky;
   top: 24px;
-}
-
-.dashboard-panel:hover {
-  width: 300px;
 }
 
 /* Sidebar Hover Behaviors */
@@ -389,11 +379,6 @@ textarea {
 }
 
 .brand-text {
-  opacity: 0;
-  transition: opacity 0.3s ease-in-out;
-}
-
-.dashboard-sidebar:hover .brand-text {
   opacity: 1;
 }
 
@@ -419,18 +404,11 @@ textarea {
 }
 
 .create-text {
-  opacity: 0;
-  transition: opacity 0.3s ease-in-out;
-}
-
-.dashboard-sidebar:hover .create-text {
   opacity: 1;
 }
 
-/* Right Panel Hover Behavior */
 .dashboard-panel > * {
   opacity: 0;
-  transition: opacity 0.3s ease-in-out;
   pointer-events: none;
 }
 .dashboard-panel::before {
@@ -446,14 +424,6 @@ textarea {
   left: 50%;
   transform: translateX(-50%);
   opacity: 1;
-  transition: opacity 0.3s ease-in-out;
-}
-.dashboard-panel:hover > * {
-  opacity: 1;
-  pointer-events: auto;
-}
-.dashboard-panel:hover::before {
-  opacity: 0;
 }
 
 .create-btn {
@@ -487,11 +457,6 @@ textarea {
 }
 
 .nav-label {
-  opacity: 0;
-  transition: opacity 0.3s ease-in-out;
-}
-
-.dashboard-sidebar:hover .nav-label {
   opacity: 1;
 }
 
@@ -1275,5 +1240,204 @@ body.light-mode .feed-tab.active {
 
   .profile-hero {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   COMMENTS BOTTOM SHEET — Instagram / YouTube native style
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* Portal wrapper — sits above everything */
+.comments-sheet-portal {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  pointer-events: none;
+}
+
+/* ── Overlay (dark background behind sheet) ───────────────────────── */
+.comments-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.38s ease, visibility 0.38s ease;
+  pointer-events: none;
+}
+
+.comments-overlay--show {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* ── Sheet panel ──────────────────────────────────────────────────── */
+.comments-sheet {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 82vh;               /* 82% of viewport height */
+  max-height: 82vh;
+  background: #0a0a0a;
+  border-radius: 20px 20px 0 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 1px solid rgba(255, 255, 255, 0.06);
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow:
+    0 -8px 60px rgba(0, 0, 0, 0.9),
+    0 -1px 0 rgba(255, 255, 255, 0.06) inset;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  /* Start hidden below viewport */
+  transform: translateY(100%);
+  transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1);
+  pointer-events: auto;
+
+  /* Contain scroll inside, not the page */
+  overscroll-behavior: contain;
+}
+
+.comments-sheet--show {
+  transform: translateY(0%);
+}
+
+/* ── Drag handle zone ─────────────────────────────────────────────── */
+.comments-sheet__drag-zone {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 12px 0 6px;
+  cursor: grab;
+  touch-action: none;          /* Required for JS touch events */
+}
+
+.comments-sheet__drag-zone:active {
+  cursor: grabbing;
+}
+
+.comments-sheet__handle {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  transition: background 0.2s;
+}
+
+.comments-sheet__drag-zone:hover .comments-sheet__handle,
+.comments-sheet__drag-zone:active .comments-sheet__handle {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+/* ── Header ──────────────────────────────────────────────────────── */
+.comments-sheet__header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 20px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: #0a0a0a;
+}
+
+.comments-sheet__title {
+  margin: 0;
+  font-family: var(--font-nexa), monospace;
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #e6edf3;
+}
+
+.comments-sheet__subtitle {
+  margin: 3px 0 0;
+  font-family: var(--font-nexa), monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.3);
+  text-transform: uppercase;
+}
+
+.comments-sheet__close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.comments-sheet__close:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+/* ── Scrollable body ─────────────────────────────────────────────── */
+.comments-sheet__body {
+  flex: 1;
+  overflow: hidden;            /* CommentsSection manages its own scroll */
+  display: flex;
+  flex-direction: column;
+  overscroll-behavior: contain;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   CUSTOM SCROLLBAR — webkit (for comments list inside sheet)
+   ═══════════════════════════════════════════════════════════════════ */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 3px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   MOBILE-NATIVE PWA: safe-area, tap highlight, selection suppression
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* Prevent blue tap flash on mobile */
+button,
+a,
+[role="button"] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Use native momentum scrolling on iOS */
+.comments-sheet__body,
+.custom-scrollbar {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Bottom sheet on large screens becomes a centred modal */
+@media (min-width: 640px) {
+  .comments-sheet {
+    left: 50%;
+    right: auto;
+    width: min(560px, 96vw);
+    transform: translateX(-50%) translateY(100%);
+    border-radius: 20px 20px 0 0;
+  }
+  .comments-sheet--show {
+    transform: translateX(-50%) translateY(0%);
   }
 }

@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { CommentsSection } from "./CommentsSection";
-import { X } from "lucide-react";
+import { X, ChevronDown } from "lucide-react";
 
 interface CommentsModalProps {
   isOpen: boolean;
@@ -14,52 +14,113 @@ interface CommentsModalProps {
 
 export function CommentsModal({ isOpen, onClose, postId, opGhostId }: CommentsModalProps) {
   const [mounted, setMounted] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const startYRef = useRef<number | null>(null);
+  const currentYRef = useRef<number>(0);
 
   useEffect(() => {
     setMounted(true);
+  }, []);
+
+  // Animate in/out when isOpen changes
+  useEffect(() => {
     if (isOpen) {
+      setVisible(true);
+      // Lock body scroll
       document.body.style.overflow = "hidden";
+      document.body.style.touchAction = "none";
     } else {
-      document.body.style.overflow = "unset";
+      // Animate out first, then hide
+      document.body.style.overflow = "";
+      document.body.style.touchAction = "";
+      const timer = setTimeout(() => setVisible(false), 380);
+      return () => clearTimeout(timer);
     }
-    return () => {
-      document.body.style.overflow = "unset";
-    };
   }, [isOpen]);
 
-  // Lazy loading pattern: Modal returns null if not open, preventing CommentsSection from fetching data
-  if (!mounted || !isOpen) return null;
+  // Swipe-to-close gesture on the drag handle
+  const onTouchStart = useCallback((e: React.TouchEvent) => {
+    startYRef.current = e.touches[0].clientY;
+    currentYRef.current = 0;
+    if (sheetRef.current) {
+      sheetRef.current.style.transition = "none";
+    }
+  }, []);
+
+  const onTouchMove = useCallback((e: React.TouchEvent) => {
+    if (startYRef.current === null) return;
+    const delta = e.touches[0].clientY - startYRef.current;
+    if (delta < 0) return; // Don't allow dragging up
+    currentYRef.current = delta;
+    if (sheetRef.current) {
+      sheetRef.current.style.transform = `translateY(${delta}px)`;
+    }
+  }, []);
+
+  const onTouchEnd = useCallback(() => {
+    if (sheetRef.current) {
+      sheetRef.current.style.transition = "transform 0.38s cubic-bezier(0.32, 0.72, 0, 1)";
+      if (currentYRef.current > 120) {
+        // Dragged far enough — close
+        onClose();
+      } else {
+        // Snap back
+        sheetRef.current.style.transform = "translateY(0%)";
+      }
+    }
+    startYRef.current = null;
+    currentYRef.current = 0;
+  }, [onClose]);
+
+  if (!mounted || !visible) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[999] flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-sm transition-opacity">
-      {/* Click outside overlay to close */}
-      <div className="absolute inset-0" onClick={onClose} />
-      
-      {/* Modal Container: Pure Black & White */}
-      <div 
-        className="relative w-full max-w-2xl bg-black border border-white shadow-2xl rounded-lg flex flex-col overflow-hidden transform transition-all duration-300" 
-        style={{ maxHeight: '85vh', animation: 'modalSlideUp 0.3s ease-out' }}
-      >
-        <style>{`
-          @keyframes modalSlideUp {
-            from { opacity: 0; transform: translateY(20px) scale(0.98); }
-            to { opacity: 1; transform: translateY(0) scale(1); }
-          }
-        `}</style>
+    <div
+      className="comments-sheet-portal"
+      aria-modal="true"
+      role="dialog"
+      aria-label="Comments"
+    >
+      {/* Dark overlay — click to close */}
+      <div
+        className={`comments-overlay${isOpen ? " comments-overlay--show" : ""}`}
+        onClick={onClose}
+        aria-hidden="true"
+      />
 
-        {/* Modal Header */}
-        <div className="flex items-center justify-between p-4 border-b border-white/20 bg-black">
-          <h2 className="text-white font-mono font-bold tracking-widest text-sm uppercase">Secure Thread</h2>
-          <button 
+      {/* Bottom Sheet */}
+      <div
+        ref={sheetRef}
+        className={`comments-sheet${isOpen ? " comments-sheet--show" : ""}`}
+      >
+        {/* Drag Handle */}
+        <div
+          className="comments-sheet__drag-zone"
+          onTouchStart={onTouchStart}
+          onTouchMove={onTouchMove}
+          onTouchEnd={onTouchEnd}
+        >
+          <span className="comments-sheet__handle" aria-hidden="true" />
+        </div>
+
+        {/* Header */}
+        <div className="comments-sheet__header" style={{ justifyContent: "center", position: "relative" }}>
+          <h2 className="comments-sheet__title" style={{ letterSpacing: "0.05em", fontSize: "0.95rem" }}>
+            Comments
+          </h2>
+          <button
+            className="comments-sheet__close"
             onClick={onClose}
-            className="text-neutral-500 hover:text-white transition-colors"
+            aria-label="Close comments"
+            style={{ position: "absolute", right: "16px" }}
           >
-            <X size={20} />
+            <X size={18} strokeWidth={2.5} />
           </button>
         </div>
 
-        {/* Inject High-Performance Component */}
-        <div className="flex-1 overflow-hidden">
+        {/* Scrollable content */}
+        <div className="comments-sheet__body">
           <CommentsSection postId={postId} opGhostId={opGhostId} />
         </div>
       </div>
